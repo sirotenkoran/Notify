@@ -1,0 +1,13 @@
+{
+  "sound": {
+    "enabled": true,
+    "volume": 1.0
+  },
+  "customPopup": {
+    "enabled": true,
+    "monitor": "claude"
+  },
+  "nativeToast": {
+    "enabled": false
+  }
+}

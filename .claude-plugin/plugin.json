@@ -1,0 +1,8 @@
+{
+  "name": "notify",
+  "version": "1.0.0",
+  "description": "Windows desktop notifications for Claude Code — WPF popups, toast notifications, and sound alerts on task events",
+  "author": {
+    "name": "Mochila"
+  }
+}
