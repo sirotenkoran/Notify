@@ -176,7 +176,11 @@ function New-PopupWindow {
     }
 }
 
-# --- Helper: Show popup on all target screens simultaneously ---
+# --- Helper: Show popup (and/or play sound) ---
+# Sound playback is independent of popup visibility: if sound.enabled is true
+# and a valid SoundFile is given, the sound plays even when customPopup.enabled
+# is false. When popup is off, we pump the dispatcher ourselves so MediaPlayer
+# can finish playback before the script exits.
 function Show-Popup {
     param(
         [string]$Title,
@@ -185,10 +189,35 @@ function Show-Popup {
         [string]$IconText    = "i",
         [string]$SoundFile   = ""
     )
-    if (-not $config.customPopup.enabled) { return }
+
+    # Start sound (async — MediaPlayer needs a message pump to actually play)
+    $script:_player = $null
+    if ($config.sound.enabled -and $SoundFile -and (Test-Path $SoundFile)) {
+        try {
+            $script:_player = New-Object System.Windows.Media.MediaPlayer
+            $script:_player.Volume = [double]$config.sound.volume
+            $script:_player.Open([uri]::new($SoundFile))
+            $script:_player.Play()
+        } catch { $script:_player = $null }
+    }
+
+    if (-not $config.customPopup.enabled) {
+        # No popup to pump the dispatcher → pump it here until the sound ends
+        # (or a safety timeout fires, in case MediaEnded never does).
+        if ($script:_player) {
+            $frame = New-Object System.Windows.Threading.DispatcherFrame
+            $script:_player.Add_MediaEnded({ $frame.Continue = $false }.GetNewClosure())
+            $timer = New-Object System.Windows.Threading.DispatcherTimer
+            $timer.Interval = [TimeSpan]::FromSeconds(5)
+            $timer.Add_Tick({ $frame.Continue = $false }.GetNewClosure())
+            $timer.Start()
+            [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+            $timer.Stop()
+        }
+        return
+    }
 
     $screens = Get-TargetScreens
-    $script:_soundOn     = [bool]$config.sound.enabled
 
     $windows = @()
     foreach ($screen in $screens) {
@@ -222,16 +251,6 @@ function Show-Popup {
     # Show all windows simultaneously; ShowDialog on last one pumps the message loop
     for ($i = 0; $i -lt ($windows.Count - 1); $i++) {
         $windows[$i].Show()
-    }
-
-    # Play sound after first window(s) are shown, before ShowDialog blocks
-    if ($script:_soundOn -and $SoundFile -and (Test-Path $SoundFile)) {
-        try {
-            $script:_player = New-Object System.Windows.Media.MediaPlayer
-            $script:_player.Volume = [double]$config.sound.volume
-            $script:_player.Open([uri]::new($SoundFile))
-            $script:_player.Play()
-        } catch {}
     }
 
     $windows[-1].ShowDialog() | Out-Null
